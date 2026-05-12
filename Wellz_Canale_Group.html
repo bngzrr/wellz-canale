@@ -824,12 +824,20 @@ footer strong { color: rgba(255,255,255,0.7); }
           <div class="range-ends"><span>50</span><span>1.000</span></div>
         </div>
         <div class="roi-group">
-          <label>Stipendio medio annuo: <span class="rv" id="rv-sal">€32.000</span></label>
+          <label>Stipendio medio mensile (RAL/12): <span class="rv" id="rv-sal">€2.000</span></label>
           <div class="slider-track-wrap">
             <div class="slider-fill slider-fill-light" id="rf-sal" style="width:20%"></div>
-            <input class="light-range" type="range" id="ri-sal" min="20000" max="80000" value="32000" step="1000">
+            <input class="light-range" type="range" id="ri-sal" min="1000" max="6000" value="2000" step="100">
           </div>
-          <div class="range-ends"><span>€20.000</span><span>€80.000</span></div>
+          <div class="range-ends"><span>€1.000</span><span>€6.000</span></div>
+        </div>
+        <div class="roi-group">
+          <label>Costo piano sanitario / dip. / mese: <span class="rv" id="rv-health">€42</span></label>
+          <div class="slider-track-wrap">
+            <div class="slider-fill slider-fill-light" id="rf-health" style="width:45%"></div>
+            <input class="light-range" type="range" id="ri-health" min="10" max="150" value="42" step="1">
+          </div>
+          <div class="range-ends"><span>€10</span><span>€150</span></div>
         </div>
         <div class="roi-group">
           <label>Giorni di assenza / anno: <span class="rv" id="rv-abs">12</span></label>
@@ -860,16 +868,20 @@ footer strong { color: rgba(255,255,255,0.7); }
       <div class="roi-result-panel reveal delay-2">
         <h3>Stima ROI — Canale Group</h3>
         <div class="roi-line">
-          <span class="rl-lbl">Riduzione assenteismo (−20%)</span>
+          <span class="rl-lbl">Risparmio assenteismo (−18% incidenza clinica)</span>
           <span class="rl-val rl-pos" id="rr-abs">€ –</span>
         </div>
         <div class="roi-line">
-          <span class="rl-lbl">Riduzione presenteismo (−32% prod.)</span>
+          <span class="rl-lbl">Recupero presenteismo (5,6 h/sett. × 23%)</span>
           <span class="rl-val rl-pos" id="rr-pres">€ –</span>
         </div>
         <div class="roi-line">
-          <span class="rl-lbl">Riduzione turnover (−10%)</span>
+          <span class="rl-lbl">Riduzione turnover (−15% retention)</span>
           <span class="rl-val rl-pos" id="rr-turn">€ –</span>
+        </div>
+        <div class="roi-line">
+          <span class="rl-lbl">Risparmio piano sanitario (psicologia)</span>
+          <span class="rl-val rl-pos" id="rr-health">€ –</span>
         </div>
         <div class="roi-line" style="border-top:1px solid rgba(255,255,255,0.2);margin-top:4px;padding-top:14px">
           <span class="rl-lbl" style="font-weight:700;color:white">Benefici totali / anno</span>
@@ -1095,26 +1107,50 @@ function setupSlider(rangeId, fillId, labelId, formatter, min, max) {
   }
   r.addEventListener('input', upd); upd();
 }
-setupSlider('ri-emp',  'rf-emp',  'rv-emp',  v => v.toLocaleString('it-IT'),        50, 1000);
-setupSlider('ri-sal',  'rf-sal',  'rv-sal',  v => '€' + v.toLocaleString('it-IT'),  20000, 80000);
-setupSlider('ri-abs',  'rf-abs',  'rv-abs',  v => v,                                3, 30);
-setupSlider('ri-turn', 'rf-turn', 'rv-turn', v => v + '%',                          1, 30);
-setupSlider('ri-tier', 'rf-tier', 'rv-tier', v => tierNames[v],                     0, 6);
+setupSlider('ri-emp',    'rf-emp',    'rv-emp',    v => v.toLocaleString('it-IT'),       50,   1000);
+setupSlider('ri-sal',    'rf-sal',    'rv-sal',    v => '€' + v.toLocaleString('it-IT'), 1000, 6000);
+setupSlider('ri-health', 'rf-health', 'rv-health', v => '€' + v,                         10,   150);
+setupSlider('ri-abs',    'rf-abs',    'rv-abs',    v => v,                                3,    30);
+setupSlider('ri-turn',   'rf-turn',   'rv-turn',   v => v + '%',                          1,    30);
+setupSlider('ri-tier',   'rf-tier',   'rv-tier',   v => tierNames[v],                     0,    6);
 
 function calcROI() {
-  const emp    = +document.getElementById('ri-emp').value;
-  const salary = +document.getElementById('ri-sal').value;
-  const absD   = +document.getElementById('ri-abs').value;
-  const turnPct= +document.getElementById('ri-turn').value;
-  const tIdx   = +document.getElementById('ri-tier').value;
+  const emp      = +document.getElementById('ri-emp').value;
+  const salaryM  = +document.getElementById('ri-sal').value;     // monthly salary €
+  const healthM  = +document.getElementById('ri-health').value;  // health plan €/month/employee
+  const absD     = +document.getElementById('ri-abs').value;
+  const turnPct  = +document.getElementById('ri-turn').value;
+  const tIdx     = +document.getElementById('ri-tier').value;
 
-  const dayRate   = salary / 220;
-  const absSaving = emp * absD * dayRate * 0.20 * 0.30;
-  const presSaving= emp * salary * 0.32 * 0.03;
-  const turnCost  = (emp * turnPct / 100) * salary * 2.0;
-  const turnSaving= turnCost * 0.10;
-  const totalBen  = absSaving + presSaving + turnSaving;
+  // Active users on platform — scale tier users proportionally to employee count
+  const activeUsers = Math.round(tiers[tIdx].users * emp / 350);
 
+  // Rates
+  const hourlyRate = salaryM / 160;   // 160 working hours/month
+  const dailyRate  = salaryM / 22;    // 22 working days/month
+
+  // ── PRESENTEEISM ──────────────────────────────────────────────
+  // Source: 5,6 h/week lost to mental-health issues (WHO/Sainsbury); Wellz reduces by 23%
+  // 12 impactful weeks/year on active users
+  const presSaving = activeUsers * 5.6 * 12 * hourlyRate * 0.23;
+
+  // ── ABSENTEEISM ───────────────────────────────────────────────
+  // 6% clinical incidence for mental-health-related absences in the workforce
+  // Wellz reduces this by 18%
+  const absSaving = emp * 0.06 * absD * dailyRate * 0.178;
+
+  // ── TURNOVER ──────────────────────────────────────────────────
+  // Among active users, Wellz improves 12-month retention by 15%
+  // Replacement cost = 2,3× monthly salary (recruitment + onboarding + lost productivity)
+  const turnSaving = activeUsers * (turnPct / 100) * 0.15 * salaryM * 2.3;
+
+  // ── HEALTH PLAN ───────────────────────────────────────────────
+  // Total plan cost × 6% psych incidence × 15% migration to structured care × medical-inflation avoided (8%)
+  const healthSaving = (emp * healthM * 12) * 0.06 * 0.15 * 1.08;
+
+  const totalBen = presSaving + absSaving + turnSaving + healthSaving;
+
+  // ── INVESTMENT & ROI ──────────────────────────────────────────
   const scale   = emp / 350;
   const tierARR = tiers[tIdx].arr * scale;
   const taxSave = tierARR * 0.24;
@@ -1122,14 +1158,15 @@ function calcROI() {
   const roi     = ((totalBen - netCost) / netCost) * 100;
   const mult    = (totalBen / netCost).toFixed(1);
 
-  document.getElementById('rr-abs').textContent  = fmtEur(Math.round(absSaving));
-  document.getElementById('rr-pres').textContent = fmtEur(Math.round(presSaving));
-  document.getElementById('rr-turn').textContent = fmtEur(Math.round(turnSaving));
-  document.getElementById('rr-tot').textContent  = fmtEur(Math.round(totalBen));
-  document.getElementById('rr-cost').textContent = '−' + fmtEur(Math.round(tierARR));
-  document.getElementById('rr-tax').textContent  = '+' + fmtEur(Math.round(taxSave));
-  document.getElementById('rr-pct').textContent  = Math.round(roi) + '%';
-  document.getElementById('rr-mult').textContent = mult + 'x';
+  document.getElementById('rr-abs').textContent    = fmtEur(Math.round(absSaving));
+  document.getElementById('rr-pres').textContent   = fmtEur(Math.round(presSaving));
+  document.getElementById('rr-turn').textContent   = fmtEur(Math.round(turnSaving));
+  document.getElementById('rr-health').textContent = fmtEur(Math.round(healthSaving));
+  document.getElementById('rr-tot').textContent    = fmtEur(Math.round(totalBen));
+  document.getElementById('rr-cost').textContent   = '−' + fmtEur(Math.round(tierARR));
+  document.getElementById('rr-tax').textContent    = '+' + fmtEur(Math.round(taxSave));
+  document.getElementById('rr-pct').textContent    = Math.round(roi) + '%';
+  document.getElementById('rr-mult').textContent   = mult + 'x';
 }
 calcROI();
 
